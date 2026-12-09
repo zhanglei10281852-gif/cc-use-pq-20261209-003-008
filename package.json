@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node src/bench/reference.js",
     "test": "node --test tests/*.test.js",
-    "acceptance": "node src/bench/acceptance.js"
+    "acceptance": "node src/bench/acceptance.js",
+    "alias-acceptance": "node src/bench/alias-acceptance.js"
   }
 }

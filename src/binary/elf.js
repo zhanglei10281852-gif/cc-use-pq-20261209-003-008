@@ -129,14 +129,22 @@ function namedSymbols(bytes, sections) {
     const records = sectionBytes(bytes, table, 'Symbol records');
     for (let offset = 0; offset < records.length; offset += 24) {
       const index = records.readUInt16LE(offset + 6);
-      const type = records[offset + 4] & 15;
+      const info = records[offset + 4];
+      const bind = info >> 4;
+      const type = info & 15;
       if (index === 0 || index >= sections.length || (type !== 1 && type !== 2)) continue;
       const name = stringAt(names, records.readUInt32LE(offset));
       if (!name) continue;
       const address = records.readBigUInt64LE(offset + 8);
       const size = records.readBigUInt64LE(offset + 16);
       const key = [name, type, address, size].join(':');
-      symbols.set(key, { name, type: type === 1 ? 'object' : 'function', address, size });
+      symbols.set(key, {
+        name,
+        type: type === 1 ? 'object' : 'function',
+        bind: bind === 1 ? 'global' : bind === 2 ? 'weak' : 'local',
+        address,
+        size,
+      });
     }
   }
   return [...symbols.values()];
@@ -164,6 +172,29 @@ export function functionAt(image, address) {
   const matches = image.symbols.filter((symbol) => symbol.type === 'function' && symbol.address === address);
   need(matches.length === 1, 'SYMBOL', 'No unique function entry at image address ' + hex(address));
   return matches[0];
+}
+
+/*
+ * Returns every function symbol published at an address.  Most images have
+ * exactly one name per entry, but the dual-interface compatibility bench
+ * publishes two public names (legacy and modern) over one machine-code
+ * entry; the list preserves each distinct name as independent evidence.
+ */
+export function functionsAt(image, address) {
+  const matches = image.symbols.filter((symbol) => symbol.type === 'function' && symbol.address === address);
+  need(matches.length >= 1, 'SYMBOL', 'No function entry at image address ' + hex(address));
+  const seen = new Set();
+  const names = [];
+  for (const symbol of matches) {
+    if (seen.has(symbol.name)) continue;
+    seen.add(symbol.name);
+    names.push(symbol);
+  }
+  return names;
+}
+
+export function functionNamesAt(image, address) {
+  return functionsAt(image, address).map(({ name }) => name).sort();
 }
 
 export function hex(value) {
